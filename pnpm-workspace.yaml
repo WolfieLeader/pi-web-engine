@@ -3,6 +3,9 @@ allowBuilds:
   esbuild: true
   protobufjs: false
 strictPeerDependencies: true
+overrides:
+  "css-what@<8.1.0": ">=8.1.0"
+  "domutils@<=4.0.2": ">=4.0.3"
 packageExtensions:
   "@earendil-works/pi-coding-agent@0.85.0":
     dependencies:
