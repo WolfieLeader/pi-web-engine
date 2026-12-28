@@ -1,26 +1,24 @@
 import type { Model } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
+
 import {
   createCodexHeaders,
   createSearchRequestBody,
   normalizeDomains,
   redactSensitiveText,
 } from "../src/codex-request.js";
-import {
-  assertOfficialCodexModel,
-  formatSearchResult,
-  requestCodexSearch,
-} from "../src/codex-search.js";
+import { assertOfficialCodexModel, formatSearchResult, requestCodexSearch } from "../src/codex-search.js";
 
 describe("normalizeDomains", () => {
   it("normalizes and deduplicates host filters", () => {
-    expect(
-      normalizeDomains(["Example.com", "https://example.com/path", "docs.example.com."]),
-    ).toEqual(["example.com", "docs.example.com"]);
+    expect(normalizeDomains(["Example.com", "https://example.com/path", "docs.example.com."])).toStrictEqual([
+      "example.com",
+      "docs.example.com",
+    ]);
   });
 
   it("normalizes internationalized domains", () => {
-    expect(normalizeDomains(["bücher.example"])).toEqual(["xn--bcher-kva.example"]);
+    expect(normalizeDomains(["bücher.example"])).toStrictEqual(["xn--bcher-kva.example"]);
   });
 
   it("drops invalid or unsafe filters", () => {
@@ -36,7 +34,7 @@ describe("normalizeDomains", () => {
         "https://example.com:8443",
         "valid.example",
       ]),
-    ).toEqual(["valid.example"]);
+    ).toStrictEqual(["valid.example"]);
   });
 });
 
@@ -61,9 +59,7 @@ describe("official Codex model validation", () => {
 
 describe("Codex standalone search request body", () => {
   it("matches the official Codex alpha search contract", () => {
-    expect(
-      createSearchRequestBody("session-id", "gpt-5.6-luna", "latest news", ["openai.com"]),
-    ).toEqual({
+    expect(createSearchRequestBody("session-id", "gpt-5.6-luna", "latest news", ["openai.com"])).toStrictEqual({
       commands: {
         response_length: "long",
         search_query: [{ q: "latest news" }],
@@ -87,9 +83,7 @@ describe("Codex standalone search transport", () => {
       expect(input).toBe("https://chatgpt.com/backend-api/codex/alpha/search");
       expect(init?.method).toBe("POST");
       expect(init?.body).toBe(
-        JSON.stringify(
-          createSearchRequestBody("session-id", "gpt-5.4", "official Codex tests", []),
-        ),
+        JSON.stringify(createSearchRequestBody("session-id", "gpt-5.4", "official Codex tests", [])),
       );
       return Promise.resolve(
         Response.json({
@@ -108,7 +102,7 @@ describe("Codex standalone search transport", () => {
     });
 
     expect(payload.output).toBe("search result");
-    expect(payload.results).toEqual([
+    expect(payload.results).toStrictEqual([
       {
         future_field: { preserved: true },
         ref_id: "turn0search0",
@@ -129,18 +123,14 @@ describe("Codex standalone search transport", () => {
 describe("Codex standalone search response validation", () => {
   it("preserves supported empty structured results", async () => {
     const payload = await runSearchRequest(() =>
-      Promise.resolve(
-        Response.json({ encrypted_output: null, output: "search result", results: [] }),
-      ),
+      Promise.resolve(Response.json({ encrypted_output: null, output: "search result", results: [] })),
     );
-    expect(payload.results).toEqual([]);
+    expect(payload.results).toStrictEqual([]);
   });
 
   it("rejects malformed and oversized responses", async () => {
     await expect(
-      runSearchRequest(() =>
-        Promise.resolve(Response.json({ encrypted_output: null, output: "result", results: {} })),
-      ),
+      runSearchRequest(() => Promise.resolve(Response.json({ encrypted_output: null, output: "result", results: {} }))),
     ).rejects.toThrow("Parse");
     await expect(
       runSearchRequest(() => Promise.resolve(new Response("x".repeat(4 * 1024 * 1024 + 1)))),

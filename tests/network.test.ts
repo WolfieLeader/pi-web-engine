@@ -1,19 +1,14 @@
 import { promisify } from "node:util";
+
 import { describe, expect, it } from "vitest";
-import {
-  assertPublicHttpUrl,
-  createGuardedLookup,
-  fetchPublicUrl,
-  readBoundedText,
-} from "../src/network.js";
+
+import { assertPublicHttpUrl, createGuardedLookup, fetchPublicUrl, readBoundedText } from "../src/network.js";
 
 const publicLookup = () => Promise.resolve([{ address: "93.184.216.34", family: 4 }] as const);
 
 describe("assertPublicHttpUrl", () => {
   it("accepts a public HTTPS URL", async () => {
-    await expect(
-      assertPublicHttpUrl("https://example.com/docs", publicLookup),
-    ).resolves.toMatchObject({
+    await expect(assertPublicHttpUrl("https://example.com/docs", publicLookup)).resolves.toMatchObject({
       hostname: "example.com",
       protocol: "https:",
     });
@@ -41,9 +36,7 @@ describe("assertPublicHttpUrl", () => {
 describe("hostname validation", () => {
   it("blocks a hostname resolving to a private address", async () => {
     await expect(
-      assertPublicHttpUrl("https://example.test", () =>
-        Promise.resolve([{ address: "192.168.1.2", family: 4 }]),
-      ),
+      assertPublicHttpUrl("https://example.test", () => Promise.resolve([{ address: "192.168.1.2", family: 4 }])),
     ).rejects.toThrow("Blocked internal or reserved address");
   });
 
@@ -54,20 +47,16 @@ describe("hostname validation", () => {
   });
 
   it("rejects non-HTTP schemes and URL credentials", async () => {
-    await expect(assertPublicHttpUrl("file:///etc/passwd", publicLookup)).rejects.toThrow(
-      "URL must use HTTP or HTTPS",
+    await expect(assertPublicHttpUrl("file:///etc/passwd", publicLookup)).rejects.toThrow("URL must use HTTP or HTTPS");
+    await expect(assertPublicHttpUrl("https://user:pass@example.com", publicLookup)).rejects.toThrow(
+      "URLs containing credentials",
     );
-    await expect(
-      assertPublicHttpUrl("https://user:pass@example.com", publicLookup),
-    ).rejects.toThrow("URLs containing credentials");
   });
 });
 
 describe("createGuardedLookup", () => {
   it("rejects a private address during the socket lookup", async () => {
-    const guardedLookup = promisify(
-      createGuardedLookup(() => Promise.resolve([{ address: "127.0.0.1", family: 4 }])),
-    );
+    const guardedLookup = promisify(createGuardedLookup(() => Promise.resolve([{ address: "127.0.0.1", family: 4 }])));
     await expect(guardedLookup("rebind.example", { all: true })).rejects.toThrow(
       "Blocked internal or reserved address",
     );
@@ -75,7 +64,7 @@ describe("createGuardedLookup", () => {
 
   it("returns public addresses to the socket connector", async () => {
     const guardedLookup = promisify(createGuardedLookup(publicLookup));
-    await expect(guardedLookup("example.com", { all: true })).resolves.toEqual([
+    await expect(guardedLookup("example.com", { all: true })).resolves.toStrictEqual([
       { address: "93.184.216.34", family: 4 },
     ]);
   });
@@ -152,9 +141,7 @@ function createSequentialFetch(responses: readonly Response[], seenHeaders: Head
     seenHeaders.push(new Headers(init?.headers));
     const response = responses[index];
     index += 1;
-    return response === undefined
-      ? Promise.reject(new Error("Unexpected extra request"))
-      : Promise.resolve(response);
+    return response === undefined ? Promise.reject(new Error("Unexpected extra request")) : Promise.resolve(response);
   };
 }
 

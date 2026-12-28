@@ -1,7 +1,8 @@
-import { Readability } from "@mozilla/readability";
 import { truncateHead, type AgentToolResult } from "@earendil-works/pi-coding-agent";
+import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
 import TurndownService from "turndown";
+
 import { fetchPublicUrl, readBoundedText } from "./network.js";
 import { DEFAULT_USER_AGENT } from "./settings.js";
 
@@ -59,10 +60,7 @@ const turndown = new TurndownService({
   headingStyle: "atx",
 });
 
-export async function fetchWebContent(
-  url: string,
-  options: FetchOptions,
-): Promise<AgentToolResult<WebFetchDetails>> {
+export async function fetchWebContent(url: string, options: FetchOptions): Promise<AgentToolResult<WebFetchDetails>> {
   const response = await requestWebResponse(url, options);
   const contentType = response.headers.get("content-type") ?? "";
   const body = await readTextResponse(response, contentType);
@@ -71,8 +69,7 @@ export async function fetchWebContent(
 
 async function requestWebResponse(url: string, options: FetchOptions): Promise<Response> {
   const timeoutSignal = AbortSignal.timeout(options.timeoutSeconds * MILLISECONDS_PER_SECOND);
-  const signal =
-    options.signal === undefined ? timeoutSignal : AbortSignal.any([options.signal, timeoutSignal]);
+  const signal = options.signal === undefined ? timeoutSignal : AbortSignal.any([options.signal, timeoutSignal]);
   const response = await fetchPublicUrl(
     url,
     {
@@ -112,9 +109,7 @@ function formatFetchResult(
   const finalUrl = sanitizeUrlForOutput(responseUrl);
   const converted = convertContent(body, contentType, format, finalUrl);
   const modelContent =
-    responseUrl === requestedUrl
-      ? converted.content
-      : `Final URL after redirects: ${finalUrl}\n\n${converted.content}`;
+    responseUrl === requestedUrl ? converted.content : `Final URL after redirects: ${finalUrl}\n\n${converted.content}`;
   const truncation = truncateHead(modelContent);
   let output = truncation.content;
   if (truncation.truncated) {
@@ -131,20 +126,13 @@ function formatFetchResult(
   return { content: [{ type: "text", text: output }], details };
 }
 
-export function convertContent(
-  body: string,
-  contentType: string,
-  format: FetchFormat,
-  url: string,
-): ConvertedContent {
+export function convertContent(body: string, contentType: string, format: FetchFormat, url: string): ConvertedContent {
   if (mimeFromContentType(contentType) !== "text/html") return { content: body };
   if (format === "html") return { content: body };
 
   const { document } = parseHTML(body);
   if (format === "text") {
-    for (const element of document.querySelectorAll(
-      "script, style, noscript, iframe, object, embed",
-    )) {
+    for (const element of document.querySelectorAll("script, style, noscript, iframe, object, embed")) {
       element.remove();
     }
     return { content: document.body.textContent.trim() };

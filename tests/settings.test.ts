@@ -1,13 +1,10 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
-import {
-  DEFAULT_USER_AGENT,
-  loadUserAgent,
-  MAX_USER_AGENT_LENGTH,
-  resolveUserAgent,
-} from "../src/settings.js";
+
+import { DEFAULT_USER_AGENT, loadUserAgent, MAX_USER_AGENT_LENGTH, resolveUserAgent } from "../src/settings.js";
 
 describe("resolveUserAgent", () => {
   it("uses the built-in identity by default", () => {
@@ -64,15 +61,10 @@ describe("User-Agent validation", () => {
     const root = await mkdtemp(join(tmpdir(), "pi-web-engine-settings-"));
     const agentDir = join(root, "agent");
     await mkdir(agentDir, { recursive: true });
-    await writeFile(
-      join(agentDir, "settings.json"),
-      JSON.stringify({ "pi-web-engine": { userAgent } }),
-    );
+    await writeFile(join(agentDir, "settings.json"), JSON.stringify({ "pi-web-engine": { userAgent } }));
 
     try {
-      await expect(loadUserAgent(root, false, agentDir)).rejects.toThrow(
-        "Invalid pi-web-engine settings",
-      );
+      await expect(loadUserAgent(root, false, agentDir)).rejects.toThrow("Invalid pi-web-engine settings");
     } finally {
       await rm(root, { force: true, recursive: true });
     }

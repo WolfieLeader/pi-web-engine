@@ -4,8 +4,12 @@ name: Publish
 # version to npm via OIDC Trusted Publishing and write its GitHub Release from `CHANGELOG.md`:
 # - `verify` runs on `main` with no secrets or OIDC token: checks version + CHANGELOG.md, tests, builds, audits, and packs.
 # - `publish` runs in the `npm` environment with `id-token: write`, checks out no repo code, inspects the tarball manifest,
-#   and publishes directly via npm Trusted Publishing (`--provenance`).
-# - `release` creates or updates the `v<version>` GitHub Release from `CHANGELOG.md`.
+#   refuses when `main` has moved on since the run started, and publishes via npm Trusted Publishing (`--provenance`).
+# - `release` creates or updates the `v<version>` GitHub Release from `CHANGELOG.md`, and refuses a tag
+#   that names another commit than the tested one.
+# The release guards are those of coding-kit v0.5.0 (23f3b2c5). GitHub lets no workflow token make a release whose
+# commit has other workflow files than `main` has now. If `main` moves right after the check and `release` fails while
+# npm has the version, don't run it all again: a maintainer finishes it by hand with `gh release create --target <sha>`.
 on:
   workflow_dispatch:
 
@@ -19,7 +23,7 @@ jobs:
   verify:
     name: Verify and pack
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -48,6 +52,12 @@ jobs:
           fi
           if npm view "$name@$version" version >/dev/null 2>&1; then
             echo "::error::$name@$version is already published on npm — bump package.json first."
+            exit 1
+          fi
+          # For a tag that exists GitHub ignores the release's target, so the release would name another commit.
+          existing=$(git ls-remote --tags origin "refs/tags/v$version")
+          if [ -n "$existing" ]; then
+            echo "::error::The tag v$version already exists."
             exit 1
           fi
           mkdir -p "$RUNNER_TEMP/release"
@@ -79,11 +89,12 @@ jobs:
     name: Publish to npm
     needs: verify
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: npm
     permissions:
       id-token: write # Required for npm OIDC Trusted Publishing and provenance attestation.
+      contents: read # Required to ask where main is.
     steps:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -110,6 +121,16 @@ jobs:
             echo "::error::Refusing to publish $pkg_name@$pkg_version with lifecycle install scripts."
             exit 1
           fi
+      - name: Refuse to publish when main has moved on
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The `release` job couldn't make the tag then, if a workflow changed, and npm would already have the version.
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/heads/main" --jq .sha)
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "::error::main is at $head now, and this run tested $GITHUB_SHA. Run the workflow again on main."
+            exit 1
+          fi
       # Without --tag, npm makes a stable release `latest` and refuses an older version.
       - name: Publish with OIDC provenance
         env:
@@ -126,7 +147,7 @@ jobs:
     name: Write GitHub Release
     needs: [verify, publish]
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write
@@ -146,8 +167,26 @@ jobs:
           if [[ "${VERSION%%+*}" == *-* ]]; then
             args+=(--prerelease)
           fi
+          tag_commit() { gh api "repos/$GH_REPO/commits/tags/$tag" --jq .sha; }
+          refuse_unless_tested() {
+            if [ "$1" != "$GITHUB_SHA" ]; then
+              echo "::error::The tag $tag is at $1, not at the tested commit $GITHUB_SHA."
+              exit 1
+            fi
+          }
+          # For a tag that exists GitHub ignores the target, and somebody may have pushed one since the first job.
+          if found=$(tag_commit 2> "$RUNNER_TEMP/tag.log"); then
+            refuse_unless_tested "$found"
+          elif ! grep -qE 'HTTP (404|422)' "$RUNNER_TEMP/tag.log"; then
+            cat "$RUNNER_TEMP/tag.log"
+            echo "::error::GitHub didn't say whether it has the tag $tag."
+            exit 1
+          fi
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release edit "$tag" "${args[@]}"
           else
             gh release create "$tag" "${args[@]}"
           fi
+          # Asked again, because a tag can also come between the first answer and the release.
+          found=$(tag_commit)
+          refuse_unless_tested "$found"

@@ -23,10 +23,7 @@ const searchResponseSchema = Type.Object(
 const jwtPayloadSchema = Type.Object(
   {
     "https://api.openai.com/auth": Type.Optional(
-      Type.Object(
-        { chatgpt_account_id: Type.Optional(Type.String()) },
-        { additionalProperties: true },
-      ),
+      Type.Object({ chatgpt_account_id: Type.Optional(Type.String()) }, { additionalProperties: true }),
     ),
   },
   { additionalProperties: true },

@@ -1,11 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Type, type Static } from "@earendil-works/pi-ai";
+
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { Type, type Static } from "typebox";
 import { Parse } from "typebox/value";
 
-export const DEFAULT_USER_AGENT =
-  "pi-web-engine/0.1.2 (+https://github.com/WolfieLeader/pi-web-engine)";
+export const DEFAULT_USER_AGENT = "pi-web-engine/0.1.2 (+https://github.com/WolfieLeader/pi-web-engine)";
 export const MAX_USER_AGENT_LENGTH = 512;
 
 const settingsSchema = Type.Object({
@@ -24,26 +24,15 @@ const settingsSchema = Type.Object({
 
 type PiSettings = Static<typeof settingsSchema>;
 
-export async function loadUserAgent(
-  cwd: string,
-  projectTrusted: boolean,
-  agentDir = getAgentDir(),
-): Promise<string> {
+export async function loadUserAgent(cwd: string, projectTrusted: boolean, agentDir = getAgentDir()): Promise<string> {
   const globalSettings = await readSettingsFile(join(agentDir, "settings.json"));
-  const projectSettings = projectTrusted
-    ? await readSettingsFile(join(cwd, ".pi", "settings.json"))
-    : undefined;
+  const projectSettings = projectTrusted ? await readSettingsFile(join(cwd, ".pi", "settings.json")) : undefined;
   return resolveUserAgent(globalSettings, projectSettings);
 }
 
-export function resolveUserAgent(
-  globalSettings: PiSettings | undefined,
-  projectSettings?: PiSettings,
-): string {
+export function resolveUserAgent(globalSettings: PiSettings | undefined, projectSettings?: PiSettings): string {
   return (
-    projectSettings?.["pi-web-engine"]?.userAgent ??
-    globalSettings?.["pi-web-engine"]?.userAgent ??
-    DEFAULT_USER_AGENT
+    projectSettings?.["pi-web-engine"]?.userAgent ?? globalSettings?.["pi-web-engine"]?.userAgent ?? DEFAULT_USER_AGENT
   );
 }
 

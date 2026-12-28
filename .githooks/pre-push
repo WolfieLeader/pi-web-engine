@@ -1,0 +1,134 @@
+#!/bin/sh
+set -eu
+
+# From coding-kit v0.5.0 (23f3b2c5). Here it scans the outgoing commits for secrets and runs `pnpm check`.
+
+# Always-on hygiene check for public repositories: catch leaked local workstation paths or tailnet
+# hostnames in outgoing diffs (excluding the hook scripts themselves).
+HYGIENE_RE='/(Users/[A-Za-z0-9._-]+/|private/(var|tmp)/[A-Za-z0-9._-]+)|[A-Za-z0-9-]+\.ts\.net\b'
+# On Linux the workstation path is the pusher's own home: /home/node and the like are containers'.
+case ${HOME:-} in
+/home/?*) HYGIENE_RE="$HYGIENE_RE|$(printf '%s' "$HOME" | sed 's/[][\.^$*+?(){}|]/\\&/g')/" ;;
+esac
+# A linked worktree keeps info/ in the main repository's git folder.
+terms="$(git rev-parse --git-common-dir)/info/private-terms"
+hooks=$(dirname "$0")
+msg=$(mktemp)
+commits=$(mktemp)
+trap 'rm -f "$msg" "$commits"' EXIT
+# A commit that only another remote has is new to this one. Before the first fetch from a remote, all are.
+known="--remotes=$1"
+hint="if $1 has these commits already, run git fetch $1 first"
+
+# Every outgoing commit, for the given paths. git log shows no diff for a merge, so -c adds the lines, marked
+# ++, that are in neither parent, such as those of a solved conflict. --full-history keeps a branch whose
+# changes a merge threw away. --text and -a also read a file that .gitattributes or a NUL byte makes binary,
+# and LC_ALL=C a line with a byte that is not UTF-8.
+outgoing() {
+	git log -p --text --no-color --full-history "$local_sha" --not "$known" -- "$@"
+	git log -p -c --merges --text --no-color --full-history "$local_sha" --not "$known" -- "$@" | LC_ALL=C grep -aE '^\+\+'
+}
+
+# Git writes zeros for a branch that one side does not have: 40, or 64 in a repository with SHA-256.
+is_none() {
+	case $1 in '' | *[!0]*) return 1 ;; esac
+}
+
+# Whether the remote answers, and has no branch.
+is_new_remote() {
+	branches=$(git ls-remote --heads "$1" </dev/null) && [ -z "$branches" ]
+}
+
+# A ref without new code: a deletion, or a name for a commit that the remote has.
+codeless=
+# A ref that the checks below read, since its commits are in HEAD.
+checked=
+# A ref with commits on top of HEAD, such as the next branch of a stack.
+ahead=
+while read -r local_ref local_sha remote_ref remote_sha; do
+	case "$remote_ref" in
+	refs/heads/main | refs/heads/master)
+		# The first push of a new repository makes it. The remote says so itself; origin/main may be old or missing.
+		if ! is_none "$remote_sha" || ! is_new_remote "$2"; then
+			echo "pre-push: refusing to push directly to $remote_ref" >&2
+			exit 1
+		fi
+		;;
+	esac
+	if is_none "$local_sha"; then
+		codeless=1
+		continue
+	fi
+	# An annotated tag is an object of its own, and a tag can also name a file.
+	if ! commit=$(git rev-parse --quiet --verify "$local_sha^{commit}"); then
+		echo "pre-push: $local_ref names no commit" >&2
+		exit 1
+	fi
+	if [ -z "$(git rev-list -1 "$commit" --not "$known")" ]; then
+		codeless=1
+	elif git merge-base --is-ancestor "$commit" HEAD; then
+		checked=1
+	elif git merge-base --is-ancestor HEAD "$commit"; then
+		ahead=1
+		echo "pre-push: $local_ref is ahead of HEAD, so the checks here don't read its newest commits. Check it out to run them." >&2
+	else
+		echo "pre-push: $local_ref is not in line with HEAD, so the checks here don't read it. Check it out before pushing." >&2
+		exit 1
+	fi
+	git rev-list "$commit" --not "$known" >>"$commits"
+	if [ -n "$local_ref" ]; then
+		# git commit -n skips commit-msg, so read each outgoing message again.
+		for commit in $(git rev-list "$local_sha" --not "$known"); do
+			git log -1 --format=%B "$commit" >"$msg"
+			if ! COMMIT_MSG_ONLY=1 sh "$hooks/commit-msg" "$msg"; then
+				echo "pre-push: commit $(printf '%.12s' "$commit") has a message commit-msg refuses; reword it with git rebase -i, or $hint" >&2
+				exit 1
+			fi
+		done
+		if outgoing . ':!.githooks/pre-push' | LC_ALL=C grep -aE '^\+' | LC_ALL=C grep -aE "$HYGIENE_RE" >/dev/null 2>&1; then
+			echo "pre-push: outgoing diff contains a local workstation path or tailnet host; $hint" >&2
+			exit 1
+		fi
+		if [ -f "$terms" ]; then
+			status=0
+			outgoing | LC_ALL=C grep -aEif "$terms" >/dev/null 2>&1 || status=$?
+			case "$status" in
+			0) echo "pre-push: outgoing commits matched a private term in .git/info/private-terms; $hint" >&2 ;;
+			1) continue ;;
+			*) echo "pre-push: grep can't read .git/info/private-terms; fix its pattern" >&2 ;;
+			esac
+			exit 1
+		fi
+	fi
+done
+
+if [ -s "$commits" ]; then
+	if ! command -v betterleaks >/dev/null 2>&1; then
+		echo "pre-push: betterleaks is missing, so nothing scans this push for secrets; install it (brew install betterleaks)" >&2
+		exit 1
+	fi
+	betterleaks git --no-banner --redact --no-allow-signatures --include=merges --config .betterleaks.toml \
+		--commit-list-file="$commits"
+fi
+
+if [ -n "$codeless" ] && [ -z "$checked$ahead" ]; then
+	exit 0
+fi
+
+if ! git diff --quiet HEAD --; then
+	# The changes are on HEAD, and it isn't pushed.
+	if [ -n "$ahead" ] && [ -z "$checked" ]; then
+		echo "pre-push: the checks didn't run, since tracked files have uncommitted changes" >&2
+		exit 0
+	fi
+	echo "pre-push: uncommitted changes to tracked files. Commit or stash them before pushing." >&2
+	exit 1
+fi
+
+# Git tells a hook which repository it is about, in GIT_DIR and others. With them, a test that runs git in a
+# folder of its own changes this repository instead.
+for name in $(git rev-parse --local-env-vars); do
+	unset "$name"
+done
+
+pnpm check

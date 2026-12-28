@@ -1,7 +1,9 @@
 import { isIP } from "node:net";
 import { domainToASCII } from "node:url";
+
 import type { ProviderHeaders } from "@earendil-works/pi-ai";
 import { Check } from "typebox/value";
+
 import { jwtPayloadSchema } from "./codex-schemas.js";
 
 const MAX_ALLOWED_DOMAINS = 100;
