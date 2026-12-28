@@ -1,5 +1,6 @@
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP, type TcpNetConnectOpts } from "node:net";
+
 import ipaddr from "ipaddr.js";
 import { Agent } from "undici";
 
@@ -23,10 +24,7 @@ const publicNetworkAgent = new Agent({
   maxOrigins: MAX_NETWORK_ORIGINS,
 });
 
-export async function assertPublicHttpUrl(
-  input: string | URL,
-  lookup: HostLookup = defaultLookup,
-): Promise<URL> {
+export async function assertPublicHttpUrl(input: string | URL, lookup: HostLookup = defaultLookup): Promise<URL> {
   const { hostname, url } = parsePublicHttpUrl(input);
   if (isIP(hostname) !== 0) return url;
 
@@ -90,9 +88,8 @@ export async function readBoundedText(
   const chunks: Uint8Array[] = [];
   let bytes = 0;
   try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
+    for (let read = await reader.read(); !read.done; read = await reader.read()) {
+      const { value } = read;
       bytes += value.byteLength;
       if (bytes > maximumBytes) {
         const error = new Error(`Response too large (exceeds ${maximumBytes} bytes)`);
@@ -134,9 +131,7 @@ async function performGuardedLookup(
     }));
     const requestedFamily = normalizeFamily(options.family);
     const matching =
-      requestedFamily === undefined
-        ? validated
-        : validated.filter(({ family }) => family === requestedFamily);
+      requestedFamily === undefined ? validated : validated.filter(({ family }) => family === requestedFamily);
     if (matching.length === 0) {
       callback(new Error(`Failed to resolve ${hostname}: no matching public addresses`), "");
       return;
@@ -174,10 +169,7 @@ function parsePublicHttpUrl(input: string | URL): ParsedHttpUrl {
   return { hostname, url };
 }
 
-async function resolveHost(
-  hostname: string,
-  lookup: HostLookup,
-): Promise<readonly LookupAddress[]> {
+async function resolveHost(hostname: string, lookup: HostLookup): Promise<readonly LookupAddress[]> {
   let addresses: readonly LookupAddress[];
   try {
     addresses = await lookup(hostname);

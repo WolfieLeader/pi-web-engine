@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Updated the Pi development SDK compatibility baseline to 1.12.0.
+
+### Fixed
+
+- Fixed loading on Pi releases whose `@earendil-works/pi-ai` no longer re-exports TypeBox: tool and settings schemas now come from the `typebox` peer dependency directly.
+
 ## [0.1.2] - 2026-09-04
 
 ### Changed

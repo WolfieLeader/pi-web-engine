@@ -1,0 +1,45 @@
+#!/bin/sh
+set -eu
+
+# From coding-kit v0.5.0 (23f3b2c5).
+
+# pre-push sets COMMIT_MSG_ONLY to read a message already committed.
+if [ -z "${COMMIT_MSG_ONLY:-}" ]; then
+	branch=$(git symbolic-ref --short HEAD 2>/dev/null || true)
+	case "$branch" in
+	main | master)
+		# A new repository has to start somewhere. An orphan main beside other commits is no start.
+		if ! started=$(git rev-list -n 1 --all) || [ -n "$started" ]; then
+			echo "commit-msg: refusing to commit directly on $branch; create a feature branch" >&2
+			exit 1
+		fi
+		;;
+	esac
+fi
+
+msg_file=$1
+first_line=$(awk '!/^#/ && NF { print; exit }' "$msg_file")
+
+# Allow fixup!/squash!/amend! prefixes on top of Conventional Commits, and the
+# subjects git merge and git revert write.
+subject=$(printf '%s' "$first_line" | sed -E 's/^(fixup|squash|amend)! //')
+if ! printf '%s\n' "$subject" | grep -Eq '^((feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-zA-Z0-9._/-]+\))?!?: .+|Merge (branch(es)?|remote-tracking branch(es)?|tags?|commits?|pull request) .+|(Revert|Reapply) ".+")$'; then
+	echo "commit-msg: subject must follow Conventional Commits (e.g. feat(scope): description)" >&2
+	echo "  got: $first_line" >&2
+	exit 1
+fi
+
+# Strip comment lines and git commit -v scissors diff before checking trailers. Claude is a person's name too, so in
+# front of an email it needs a second sign: nothing beside it, or a word or a version of the tool.
+body=$(awk '/^# ------------------------ >8 ------------------------$/ { exit } !/^#/ { print }' "$msg_file")
+by='^(co-authored|assisted|generated)-by:'
+if printf '%s\n' "$body" | grep -Eiq \
+	-e 'generated with \[?(claude|ai|copilot|codex|gemini)([^a-z]|$)' \
+	-e "$by.*(anthropic|openai|codex|copilot|gemini|cursor|gpt|\[bot\])" \
+	-e "$by(([^<]*[^[:alnum:]<])?(&|and|via|with)[[:space:]])?[^[:alnum:]<]*claude[[:punct:][:space:]]*(<|\$)" \
+	-e "$by([^<]*[^a-z<-])?claude([^[:alnum:]<]+v?[0-9]|[^[:alnum:]<]*(agent|ai|code|desktop|fable|haiku|mythos|opus|sonnet|via)([^a-z]|\$))" \
+	-e "$by([^<]*[^a-z<])?ai[^a-z<]+claude" \
+	-e '^(assisted|generated)-by:([^<]*[^a-z<-])?claude([^a-z<][^<]*)?$'; then
+	echo "commit-msg: AI/tool attribution trailers are not allowed" >&2
+	exit 1
+fi

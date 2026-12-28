@@ -1,23 +1,18 @@
 allowBuilds:
   "@google/genai": false
-  esbuild: true
   protobufjs: false
 strictPeerDependencies: true
 overrides:
   "css-what@<8.1.0": ">=8.1.0"
   "domutils@<=4.0.2": ">=4.0.3"
-packageExtensions:
-  "@earendil-works/pi-coding-agent@0.85.0":
-    dependencies:
-      "@earendil-works/pi-server": "^0.85.0"
+# A day of quarantine for new npm versions (pnpm's default, written down).
+minimumReleaseAge: 1440
+# Reviewed releases taken before they were a day old. Delete each entry on the date in its comment.
 minimumReleaseAgeExclude:
-  - knip@6.34.0
-  - "@earendil-works/chord@0.85.0"
-  - "@earendil-works/pi-agent-core@0.85.0"
-  - "@earendil-works/pi-ai@0.85.0"
-  - "@earendil-works/pi-client@0.85.0"
-  - "@earendil-works/pi-coding-agent@0.85.0"
-  - "@earendil-works/pi-protocol@0.85.0"
-  - "@earendil-works/pi-telemetry@0.85.0"
-  - "@earendil-works/pi-tui@0.85.0"
-  - "@earendil-works/pi-server@0.85.0"
+  # First-party lint kit adopted on its release day; a day old on 2026-12-29.
+  - coding-kit@0.5.0
+permissions:
+  coding-kit:
+    skills: false
+  tsdown:
+    skills: false

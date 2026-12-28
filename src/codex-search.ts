@@ -2,12 +2,9 @@ import type { Api, Model } from "@earendil-works/pi-ai";
 import type { AgentToolResult, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { truncateHead } from "@earendil-works/pi-coding-agent";
 import { Check, Parse } from "typebox/value";
+
+import { createCodexHeaders, createSearchRequestBody, redactSensitiveText } from "./codex-request.js";
 import { searchResponseSchema, sourceSchema, type SourceCandidate } from "./codex-schemas.js";
-import {
-  createCodexHeaders,
-  createSearchRequestBody,
-  redactSensitiveText,
-} from "./codex-request.js";
 import { readBoundedText } from "./network.js";
 
 const CODEX_SEARCH_URL = "https://chatgpt.com/backend-api/codex/alpha/search";
@@ -74,11 +71,7 @@ function resolveModel(context: ExtensionContext): Model<Api> {
 }
 
 export function assertOfficialCodexModel(model: PiModel | undefined): asserts model is PiModel {
-  if (
-    model === undefined ||
-    model.provider !== "openai-codex" ||
-    model.api !== "openai-codex-responses"
-  ) {
+  if (model === undefined || model.provider !== "openai-codex" || model.api !== "openai-codex-responses") {
     throw new Error(
       "Native web_search requires an active model from Pi's official OpenAI Codex provider. Use /login and /model to select one.",
     );
@@ -90,13 +83,11 @@ export function assertOfficialCodexModel(model: PiModel | undefined): asserts mo
     baseUrl.port.length > 0 ||
     baseUrl.username.length > 0 ||
     baseUrl.password.length > 0 ||
-    baseUrl.pathname.replace(/\/+$/u, "") !== "/backend-api" ||
+    !/^\/backend-api\/*$/u.test(baseUrl.pathname) ||
     baseUrl.search.length > 0 ||
     baseUrl.hash.length > 0
   ) {
-    throw new Error(
-      "Native web_search only sends Codex credentials to the official ChatGPT endpoint",
-    );
+    throw new Error("Native web_search only sends Codex credentials to the official ChatGPT endpoint");
   }
 }
 
@@ -145,9 +136,7 @@ export function formatSearchResult(
   results: readonly unknown[],
 ): AgentToolResult<WebSearchDetails> {
   const sources = extractSources(results);
-  const rendered = [output.trim(), renderSources(sources)]
-    .filter((part) => part.length > 0)
-    .join("\n\n");
+  const rendered = [output.trim(), renderSources(sources)].filter((part) => part.length > 0).join("\n\n");
   if (rendered.length === 0) throw new Error("Codex web search returned no results");
   const truncation = truncateHead(rendered);
   let content = truncation.content;
@@ -184,10 +173,7 @@ function addSource(sources: Map<string, SearchSource>, candidate: SourceCandidat
   const candidateTitle = candidate.title ?? candidate.caption;
   const title = cleanSourceTitle(candidateTitle, url);
   const refId = candidate.ref_id?.trim().slice(0, MAX_SOURCE_REFERENCE_LENGTH);
-  sources.set(
-    url,
-    refId === undefined || refId.length === 0 ? { title, url } : { refId, title, url },
-  );
+  sources.set(url, refId === undefined || refId.length === 0 ? { title, url } : { refId, title, url });
 }
 
 function cleanSourceTitle(title: string | undefined, fallback: string): string {

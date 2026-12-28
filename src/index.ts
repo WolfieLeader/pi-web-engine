@@ -1,13 +1,14 @@
-import { StringEnum, Type } from "@earendil-works/pi-ai";
 import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
+
 import { searchWithCodex, type WebSearchDetails } from "./codex-search.js";
+import { loadUserAgent } from "./settings.js";
 import {
   DEFAULT_FETCH_TIMEOUT_SECONDS,
   fetchWebContent,
   MAX_FETCH_TIMEOUT_SECONDS,
   type WebFetchDetails,
 } from "./web-fetch.js";
-import { loadUserAgent } from "./settings.js";
 
 const webSearchParameters = Type.Object(
   {
@@ -34,8 +35,10 @@ const webFetchParameters = Type.Object(
       minLength: 1,
     }),
     format: Type.Optional(
-      StringEnum(["markdown", "text", "html"] as const, {
+      Type.Enum(["markdown", "text", "html"], {
         description: "Output format. Defaults to markdown",
+        // Google's API takes an enum only beside its type, and TypeBox leaves the type out.
+        type: "string",
       }),
     ),
     timeout: Type.Optional(

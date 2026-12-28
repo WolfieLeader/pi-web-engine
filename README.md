@@ -149,6 +149,8 @@ pnpm check
 pnpm build
 ```
 
+Development needs Node.js 26 or newer. `pnpm install` turns on the git hooks in `.githooks/`; the pre-push hook also needs [`betterleaks`](https://github.com/betterleaks/betterleaks).
+
 For local Pi development:
 
 ```bash
@@ -157,7 +159,7 @@ pi -e ./src/index.ts
 
 - 🧰 **Tooling** — TypeScript, pnpm, OXC, Knip, Vitest, TypeBox, and tsdown
 - 📐 **Validation** — reuses Pi's TypeBox peer dependency for tool schemas and untrusted provider responses
-- 🧹 **Linting** — the development-only [anti-slop](https://github.com/dmmulroy/anti-slop) Oxlint plugin is vendored as required by upstream, retains its MIT license and provenance, and is excluded from the npm package
+- 🧹 **Linting** — [coding-kit](https://github.com/WolfieLeader/coding-kit) presets for Oxlint, Oxfmt, TypeScript, and Knip; the development-only [anti-slop](https://github.com/dmmulroy/anti-slop) Oxlint plugin is vendored as required by upstream, retains its MIT license and provenance, and is excluded from the npm package
 
 ## Roadmap 🗺️
 
